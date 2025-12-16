@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小布弟寵物美容工坊 - 服務契約</title>
+    <!-- 載入 Tailwind CSS (樣式) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 React 和 ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- 載入 Babel (讓瀏覽器看得懂 React 語法) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <style>
+        /* 列印時的樣式設定 */
+        @media print {
+            @page { margin: 0; size: auto; }
+            body { margin: 1cm; background: white; }
+            .no-print { display: none !important; }
+            .print-break-avoid { break-inside: avoid; }
+            input[type="text"], input[type="date"], input[type="time"] {
+                border: none;
+                border-bottom: 1px solid #000;
+                background: transparent;
+            }
+        }
+        /* 簽名板游標 */
+        canvas { touch-action: none; }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 font-sans">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useRef, useEffect } = React;
+
+        // --- SVG Icons Components (取代原本的 Lucide 庫，確保單一檔案可執行) ---
+        const IconFileText = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+        );
+        const IconPrinter = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        );
+        const IconEraser = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+        );
+        const IconPenTool = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m12 19 7-7 3 3-7 7-3-3z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="m2 2 7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>
+        );
+        const IconSave = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+        );
+
+        // --- Components ---
+
+        const SectionTitle = ({ children }) => (
+            <h3 className="text-lg font-bold mt-6 mb-3 text-gray-800 border-b-2 border-gray-200 pb-1">
+                {children}
+            </h3>
+        );
+
+        const ArticleTitle = ({ title }) => (
+            <div className="font-bold text-gray-900 mt-4 mb-2">{title}</div>
+        );
+
+        const InputUnderline = ({ 
+            value, 
+            onChange, 
+            placeholder = "", 
+            width = "w-32",
+            type = "text",
+            suffix = ""
+        }) => (
+            <span className="inline-flex items-center mx-1 align-baseline">
+                <input
+                type={type}
+                className={`border-b border-gray-400 bg-blue-50/50 px-1 py-0 text-center focus:outline-none focus:border-blue-600 focus:bg-blue-50 text-gray-800 placeholder-gray-400 ${width}`}
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                placeholder={placeholder}
+                />
+                {suffix && <span className="ml-1">{suffix}</span>}
+            </span>
+        );
+
+        const Checkbox = ({ checked, onChange, label }) => (
+            <label className="inline-flex items-center cursor-pointer mr-4 my-1">
+                <input
+                type="checkbox"
+                className="form-checkbox h-4 w-4 text-blue-600 transition duration-150 ease-in-out border-gray-300 rounded"
+                checked={checked}
+                onChange={(e) => onChange(e.target.checked)}
+                />
+                <span className="ml-2 text-gray-700">{label}</span>
+            </label>
+        );
+
+        const SignaturePad = ({ label, onSave }) => {
+            const canvasRef = useRef(null);
+            const [isDrawing, setIsDrawing] = useState(false);
+            const [hasSignature, setHasSignature] = useState(false);
+
+            useEffect(() => {
+                const canvas = canvasRef.current;
+                if (canvas) {
+                    canvas.width = canvas.offsetWidth;
+                    canvas.height = canvas.offsetHeight;
+                    const ctx = canvas.getContext('2d');
+                    if (ctx) {
+                        ctx.lineWidth = 2;
+                        ctx.lineCap = 'round';
+                        ctx.strokeStyle = 'black';
+                    }
+                }
+            }, []);
+
+            const getPos = (e) => {
+                const canvas = canvasRef.current;
+                if (!canvas) return { x: 0, y: 0 };
+                const rect = canvas.getBoundingClientRect();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                return {
+                    x: clientX - rect.left,
+                    y: clientY - rect.top
+                };
+            };
+
+            const startDrawing = (e) => {
+                if(e.cancelable) e.preventDefault();
+                setIsDrawing(true);
+                const pos = getPos(e);
+                const ctx = canvasRef.current?.getContext('2d');
+                if (ctx) {
+                    ctx.beginPath();
+                    ctx.moveTo(pos.x, pos.y);
+                }
+            };
+
+            const draw = (e) => {
+                if (!isDrawing) return;
+                if(e.cancelable) e.preventDefault();
+                const pos = getPos(e);
+                const ctx = canvasRef.current?.getContext('2d');
+                if (ctx) {
+                    ctx.lineTo(pos.x, pos.y);
+                    ctx.stroke();
+                    if (!hasSignature) setHasSignature(true);
+                }
+            };
+
+            const stopDrawing = () => {
+                if (isDrawing) {
+                    setIsDrawing(false);
+                }
+            };
+
+            const clear = () => {
+                const canvas = canvasRef.current;
+                const ctx = canvas?.getContext('2d');
+                if (canvas && ctx) {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    setHasSignature(false);
+                }
+            };
+
+            const confirmSignature = () => {
+                if (canvasRef.current && hasSignature) {
+                    onSave(canvasRef.current.toDataURL());
+                } else {
+                    alert("請先簽名後再確認");
+                }
+            };
+
+            return (
+                <div className="mb-6 print-break-avoid">
+                <div className="flex justify-between items-end mb-2">
+                    <label className="font-bold text-gray-700 flex items-center gap-2">
+                    <IconPenTool /> {label}
+                    </label>
+                    <div className="flex gap-2">
+                        <button 
+                        onClick={clear}
+                        className="text-xs text-gray-600 flex items-center gap-1 hover:text-gray-800 bg-gray-100 px-3 py-1.5 rounded transition-colors no-print"
+                        type="button"
+                        >
+                        <IconEraser /> 清除重寫
+                        </button>
+                    </div>
+                </div>
+                
+                <div className="border-2 border-dashed border-gray-400 rounded-lg bg-white cursor-crosshair relative mb-2 shadow-inner">
+                    <canvas
+                    ref={canvasRef}
+                    className="w-full h-48 touch-none"
+                    onMouseDown={startDrawing}
+                    onMouseMove={draw}
+                    onMouseUp={stopDrawing}
+                    onMouseLeave={stopDrawing}
+                    onTouchStart={startDrawing}
+                    onTouchMove={draw}
+                    onTouchEnd={stopDrawing}
+                    />
+                    {!hasSignature && (
+                    <div className="absolute inset-0 flex items-center justify-center text-gray-300 pointer-events-none select-none">
+                        在此區域簽名 (可分筆劃書寫)
+                    </div>
+                    )}
+                </div>
+                
+                <button 
+                    onClick={confirmSignature}
+                    className="w-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium py-2 rounded-lg flex items-center justify-center gap-2 transition-colors shadow-sm no-print"
+                    type="button"
+                >
+                    <IconSave /> 確認簽名並儲存
+                </button>
+                </div>
+            );
+        };
+
+        // --- Main Application ---
+
+        function App() {
+            const [formData, setFormData] = useState({
+                reviewDate: new Date().toISOString().split('T')[0],
+                
+                // Party A (Customer)
+                partyAName: '',
+                partyAID: '',
+                partyAAddress: '',
+                partyAPhone: '',
+                partyAEmergencyName: '',
+                partyAEmergencyPhone: '',
+                partyAVet: '',
+
+                // Party B (Business) - Pre-filled
+                partyBName: '小布弟寵物美容工坊',
+                partyBRep: '葉庭秀',
+                partyBAddress: '台中市北屯區熱河路二段204號1、2樓',
+                partyBHours: '09:00-20:00，週日09:00-17:00，週四固定店休',
+                partyBPhone: '0970-276-030',
+                partyBVet: '劍橋動物醫院-北屯分院',
+
+                // Pet
+                petChipId: '',
+
+                // Article 7 (Payment)
+                paymentCash: true,
+                paymentCard: false,
+                paymentOther: false,
+                paymentOtherDesc: '',
+
+                // Article 8 (Cancel Fee)
+                cancelFeeOption: '2', 
+                cancelFeeFixed: '100',
+                cancelFeePercent: '',
+
+                // Article 9 (Terminate Fee)
+                terminateFeeOption: '2',
+                terminateFeeAvg: '',
+                terminateFeeDiffPercent: '',
+
+                // Article 12 (Late Fee)
+                lateFeeTime: '20:00',
+                lateFeeOption: '2', 
+                lateFeeAmount: '100',
+
+                // Article 14
+                totalAmount: '',
+
+                // Article 15
+                guaranteeBank: '',
+                guaranteeAssoc: '',
+                guaranteeAssocId: '',
+                
+                // Article 20
+                courtCity: '台中',
+
+                // Date
+                signDateYear: (new Date().getFullYear() - 1911).toString(),
+                signDateMonth: (new Date().getMonth() + 1).toString(),
+                signDateDay: new Date().getDate().toString(),
+            });
+
+            const [signatureA, setSignatureA] = useState(null);
+            const [signatureB, setSignatureB] = useState(null);
+
+            const handlePrint = () => {
+                window.print();
+            };
+
+            const updateField = (field, value) => {
+                setFormData(prev => ({ ...prev, [field]: value }));
+            };
+
+            return (
+                <div className="min-h-screen bg-gray-100 p-4 print:p-0 print:bg-white font-sans text-gray-800 leading-relaxed">
+                
+                {/* Control Bar */}
+                <div className="max-w-4xl mx-auto mb-6 bg-white p-4 rounded-xl shadow-md flex justify-between items-center no-print sticky top-4 z-50 border border-blue-100">
+                    <div className="flex items-center gap-3">
+                    <div className="p-2 bg-blue-100 rounded-lg text-blue-600">
+                        <IconFileText />
+                    </div>
+                    <div>
+                        <h1 className="font-bold text-lg text-gray-800">小布弟寵物美容工坊 - 服務契約</h1>
+                        <p className="text-xs text-gray-500">請填寫以下欄位並簽名</p>
+                    </div>
+                    </div>
+                    <button 
+                    onClick={handlePrint}
+                    className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg shadow-sm transition-all font-medium"
+                    >
+                    <IconPrinter />
+                    <span>列印 / 另存 PDF</span>
+                    </button>
+                </div>
+
+                {/* Contract Content */}
+                <div className="max-w-4xl mx-auto bg-white p-8 md:p-12 rounded-xl shadow-lg print:shadow-none print:p-0 print:max-w-full">
+                    
+                    {/* Header */}
+                    <div className="text-center mb-10">
+                    <h1 className="text-2xl font-bold mb-2 text-gray-900 border-b-4 border-gray-800 inline-block pb-1">犬、貓美容服務定型化契約範本</h1>
+                    </div>
+
+                    {/* Preamble */}
+                    <div className="mb-6 space-y-4 text-sm">
+                    <SectionTitle>簽約注意事項</SectionTitle>
+                    
+                    <div className="pl-4 -indent-4">
+                        一、本契約之審閱期間不得少於1日，提供單次犬、貓美容或必要時，並應給予即時或合理之審閱期間。但審閱期間經雙方合意另行約定者，不在此限。
+                    </div>
+                    
+                    <div className="pl-4 -indent-4">
+                        二、乙方應於簽訂本契約前，提供「犬、貓美容服務簽約前詢問事項及基本資料表」(如附件)，並由甲、乙雙方就相關內容共同填妥。乙方並應出示本定型化契約書空白文本，就其契約條款逐條向甲方為說明，使甲方充分瞭解其權利義務。
+                    </div>
+                    
+                    <div className="pl-4 -indent-4">
+                        三、本契約雖為定型化契約之一種，甲、乙方仍得針對個別狀況，經雙方合意後，增、刪、修改內容。雙方不得以本契約內容為主管機關所定為由，主張無法修改，亦不得為有利於己之修正後，宣稱為政府機關版本，而主張不得修改。
+                    </div>
+
+                    <div className="mt-6 p-4 bg-gray-50 rounded border border-gray-200 print:bg-transparent print:border-0 print:p-0">
+                        本契約於中華民國 
+                        <InputUnderline value={formData.reviewDate} onChange={(v) => updateField('reviewDate', v)} type="date" width="w-40" />
+                        由甲方攜回審閱。
+                        <br className="mt-2"/>
+                        甲乙雙方同意就本契約所載條款及附件內容辦理：
+                    </div>
+                    </div>
+
+                    {/* Article 1 */}
+                    <div className="mb-6">
+                    <ArticleTitle title="第一條 (契約目的與範圍)" />
+                    <p className="text-justify">
+                        犬、貓美容服務，指提供犬、貓外表部位清洗或清潔、吹乾梳毛、毛髮修剪及造型設計等美容服務之行為。但不得涉及動物醫療行為及宣稱醫療效能。
+                    </p>
+                    </div>
+
+                    {/* Article 2 */}
+                    <div className="mb-6">
+                    <ArticleTitle title="第二條 (資訊揭露義務)" />
+                    <p className="text-justify">
+                        乙方應至少以半開大小以上紙張或以電子方式，將犬、貓美容服務定型化契約公告於營業櫃台或場所明顯處；有設置網站或經營社群媒體者，並應於網頁明顯處公告。
+                    </p>
+                    </div>
+
+                    {/* Article 3 */}
+                    <div className="mb-6 print-break-avoid">
+                    <ArticleTitle title="第三條 (寵物、甲方及乙方相關資料)" />
+                    <p className="mb-4">本契約應記載寵物、甲方及乙方之下列基本資料(如附件)：</p>
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="space-y-3 bg-gray-50 p-4 rounded border print:bg-transparent print:border-gray-300">
+                        <h4 className="font-bold border-b border-gray-300 pb-1">寵物資訊</h4>
+                        <div className="flex flex-col">
+                            <label className="text-sm text-gray-600">犬、貓之寵物登記晶片號碼</label>
+                            <input 
+                            type="text" 
+                            className="mt-1 w-full border-b border-gray-400 bg-transparent px-2 py-1 focus:outline-none focus:border-blue-600"
+                            placeholder="輸入晶片號碼 (貓未登記者請填寫辨識資訊)"
+                            value={formData.petChipId}
+                            onChange={(e) => updateField('petChipId', e.target.value)}
+                            />
+                        </div>
+                        </div>
+
+                        <div className="space-y-3 bg-gray-50 p-4 rounded border print:bg-transparent print:border-gray-300">
+                        <h4 className="font-bold border-b border-gray-300 pb-1">甲方 (消費者)</h4>
+                        <div className="grid grid-cols-2 gap-2">
+                            <div>
+                                <label className="text-xs text-gray-500">姓名</label>
+                                <input type="text" className="w-full border-b border-gray-300 bg-transparent" value={formData.partyAName} onChange={(e) => updateField('partyAName', e.target.value)} />
+                            </div>
+                            <div>
+                                <label className="text-xs text-gray-500">身分證/居留證號</label>
+                                <input type="text" className="w-full border-b border-gray-300 bg-transparent" value={formData.partyAID} onChange={(e) => updateField('partyAID', e.target.value)} />
+                            </div>
+                        </div>
+                        <div>
+                            <label className="text-xs text-gray-500">通訊地址</label>
+                            <input type="text" className="w-full border-b border-gray-300 bg-transparent" value={formData.partyAAddress} onChange={(e) => updateField('partyAAddress', e.target.value)} />
+                        </div>
+                        <div>
+                            <label className="text-xs text-gray-500">聯絡電話</label>
+                            <input type="text" className="w-full border-b border-gray-300 bg-transparent" value={formData.partyAPhone} onChange={(e) => updateField('partyAPhone', e.target.value)} />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                            <div>
+                                <label className="text-xs text-gray-500">緊急聯絡人</label>
+                                <input type="text" className="w-full border-b border-gray-300 bg-transparent" value={formData.partyAEmergencyName} onChange={(e) => updateField('partyAEmergencyName', e.target.value)} />
+                            </div>
+                            <div>
+                                <label className="text-xs text-gray-500">聯絡電話</label>
+                                <input type="text" className="w-full border-b border-gray-300 bg-transparent" value={formData.partyAEmergencyPhone} onChange={(e) => updateField('partyAEmergencyPhone', e.target.value)} />
+                            </div>
+                        </div>
+                        <div>
+                            <label className="text-xs text-gray-500">指定獸醫診療場所</label>
+                            <input type="text" className="w-full border-b border-gray-300 bg-transparent" value={formData.partyAVet} onChange={(e) => updateField('partyAVet', e.target.value)} />
+                        </div>
+                        </div>
+
+                        <div className="space-y-3 bg-gray-50 p-4 rounded border print:bg-transparent print:border-gray-300 md:col-span-2">
+                        <h4 className="font-bold border-b border-gray-300 pb-1">乙方 (業者)</h4>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label className="text-xs text-gray-500">公司或商號名稱</label>
+                                <input type="text" className="w-full border-b border-gray-300 bg-transparent font-medium" value={formData.partyBName} onChange={(e) => updateField('partyBName', e.target.value)} />
+                            </div>
+                            <div>
+                                <label className="text-xs text-gray-500">代表人或負責人姓名</label>
+                                <input type="text" className="w-full border-b border-gray-300 bg-transparent font-medium" value={formData.partyBRep} onChange={(e) => updateField('partyBRep', e.target.value)} />
+                            </div>
+                            <div className="md:col-span-2">
+                                <label className="text-xs text-gray-500">營業地址</label>
+                                <input type="text" className="w-full border-b border-gray-300 bg-transparent" value={formData.partyBAddress} onChange={(e) => updateField('partyBAddress', e.target.value)} />
+                            </div>
+                            <div className="md:col-span-2">
+                                <label className="text-xs text-gray-500">營業時間</label>
+                                <input type="text" className="w-full border-b border-gray-300 bg-transparent" value={formData.partyBHours} onChange={(e) => updateField('partyBHours', e.target.value)} />
+                            </div>
+                            <div>
+                                <label className="text-xs text-gray-500">聯絡電話</label>
+                                <input type="text" className="w-full border-b border-gray-300 bg-transparent" value={formData.partyBPhone} onChange={(e) => updateField('partyBPhone', e.target.value)} />
+                            </div>
+                            <div>
+                                <label className="text-xs text-gray-500">無指定時送交之獸醫場所</label>
+                                <input type="text" className="w-full border-b border-gray-300 bg-transparent" value={formData.partyBVet} onChange={(e) => updateField('partyBVet', e.target.value)} />
+                            </div>
+                        </div>
+                        </div>
+                    </div>
+                    </div>
+
+                    {/* Articles 4 - 6 */}
+                    <div className="mb-6 space-y-6">
+                    <div>
+                        <ArticleTitle title="第四條 (服務內容之說明及確認)" />
+                        <p className="text-justify text-sm">
+                            乙方應將甲方所選擇之美容服務項目、期間、次數、有無約定指定服務人員、費用及其支付方式，於訂約前向甲方充分說明。<br/>
+                            乙方應將實施之犬、貓美容服務內容製作紀錄，經甲方簽名確認後，提供正本予甲方留存。<br/>
+                            前項紀錄之提供及甲方確認之方式，乙方得以書面、電子或其他適當之方式為之。<br/>
+                            乙方收取犬、貓美容服務費用，應開立憑證予甲方。
+                        </p>
+                    </div>
+
+                    <div>
+                        <ArticleTitle title="第五條 (乙方詢問及照護義務)" />
+                        <p className="text-justify text-sm">
+                            乙方於實施犬、貓美容服務前，應向甲方詢問犬、貓個性、是否具攻擊性、有無疾病、病史等生理狀況或其他特殊須注意事項，並檢查犬、貓現況，以判斷是否合適接受犬、貓美容服務；甲方對於乙方之詢問應誠實告知。<br/>
+                            (其餘條款詳見紙本或附件，包含環境安全、食物飲水等規定，乙方均應遵守。)
+                        </p>
+                    </div>
+
+                    <div>
+                        <ArticleTitle title="第六條 (異常狀況處理)" />
+                        <p className="text-justify text-sm">
+                            於美容服務期間，乙方發現犬、貓實施美容部位或生理健康有異常狀況時，應立即妥善處理，嗣後並通知甲方或其指定之緊急聯絡人。<br/>
+                            犬、貓有緊急就醫必要時，除立即通知甲方或其指定之緊急聯絡人外，乙方應優先將犬、貓送往甲方指定之獸醫診療機構；甲方未指定獸醫診療機構時，乙方應將犬、貓就近送往適當之獸醫診療機構。<br/>
+                            若發生死亡情形，應通知甲方並向動物保護主管機關報備。
+                        </p>
+                    </div>
+                    </div>
+
+                    {/* Article 7 */}
+                    <div className="mb-6">
+                    <ArticleTitle title="第七條 (甲方繳款方式)" />
+                    <p className="mb-2">甲方應負擔契約總金額之繳交方式如下：</p>
+                    <div className="flex flex-col md:flex-row gap-4 ml-4">
+                        <Checkbox checked={formData.paymentCash} onChange={(v) => updateField('paymentCash', v)} label="現金" />
+                        <Checkbox checked={formData.paymentCard} onChange={(v) => updateField('paymentCard', v)} label="信用卡" />
+                        <div className="flex items-center">
+                        <Checkbox checked={formData.paymentOther} onChange={(v) => updateField('paymentOther', v)} label="其他方式：" />
+                        <InputUnderline value={formData.paymentOtherDesc} onChange={(v) => updateField('paymentOtherDesc', v)} placeholder="請說明" width="w-40" />
+                        </div>
+                    </div>
+                    <p className="text-xs text-gray-500 mt-2 ml-4">
+                        雙方約定以信用卡按月分期授權扣(繳)款者，應於授權書明確揭露「如甲方書面提出解除、終止契約時，乙方應於四十八小時內通知信用卡銀行停止扣款。」
+                    </p>
+                    </div>
+
+                    {/* Article 8 */}
+                    <div className="mb-6">
+                    <ArticleTitle title="第八條 (美容服務實施前，甲方任意解除契約之退費規定)" />
+                    <p className="text-sm mb-2">
+                        犬、貓美容服務實施前，甲方得隨時解除契約。因甲方任意解除本契約者，乙方應於解約日後三日內將已收取之費用扣除手續費後退還於甲方。
+                    </p>
+                    <div className="bg-gray-50 p-3 rounded border print:bg-transparent print:border-0 ml-4">
+                        <p className="font-bold mb-2">解約手續費之收取如下 (請勾選)：</p>
+                        <div className="space-y-2">
+                        <label className="flex items-center">
+                            <input type="radio" name="cancelFee" checked={formData.cancelFeeOption === '1'} onChange={() => updateField('cancelFeeOption', '1')} className="mr-2" />
+                            (一) 不收取。
+                        </label>
+                        <label className="flex items-center">
+                            <input type="radio" name="cancelFee" checked={formData.cancelFeeOption === '2'} onChange={() => updateField('cancelFeeOption', '2')} className="mr-2" />
+                            (二) 定額：新臺幣 <InputUnderline value={formData.cancelFeeFixed} onChange={(v) => updateField('cancelFeeFixed', v)} width="w-20" /> 元。
+                        </label>
+                        <label className="flex items-center">
+                            <input type="radio" name="cancelFee" checked={formData.cancelFeeOption === '3'} onChange={() => updateField('cancelFeeOption', '3')} className="mr-2" />
+                            (三) 不定額：指本契約總費用百分之 <InputUnderline value={formData.cancelFeePercent} onChange={(v) => updateField('cancelFeePercent', v)} width="w-16" /> (最高不得逾5%且不逾1000元)。
+                        </label>
+                        </div>
+                    </div>
+                    </div>
+
+                    {/* Article 9 */}
+                    <div className="mb-6">
+                    <ArticleTitle title="第九條 (美容服務實施後，甲方任意終止契約之退費規定)" />
+                    <p className="text-sm mb-2">
+                        犬、貓美容服務實施後，甲方得隨時終止契約（單次服務不適用）。退費時扣除已接受服務費用之計算方式如下：
+                    </p>
+                    <div className="bg-gray-50 p-3 rounded border print:bg-transparent print:border-0 ml-4">
+                        <div className="space-y-2">
+                        <label className="flex items-start">
+                            <input type="radio" name="terminateFee" checked={formData.terminateFeeOption === '1'} onChange={() => updateField('terminateFeeOption', '1')} className="mr-2 mt-1" />
+                            <span>
+                            (一) 美容服務項目無差異時，扣除平均每次美容服務費用新臺幣 <InputUnderline value={formData.terminateFeeAvg} onChange={(v) => updateField('terminateFeeAvg', v)} width="w-20" /> 元，乘以實際接受美容服務次數之費用。
+                            </span>
+                        </label>
+                        <label className="flex items-start">
+                            <input type="radio" name="terminateFee" checked={formData.terminateFeeOption === '2'} onChange={() => updateField('terminateFeeOption', '2')} className="mr-2 mt-1" />
+                            <span>
+                            (二) 美容服務項目有差異時，扣除已接受美容服務之單價。但各筆單價不得超過本契約總費用百分之六十。
+                            </span>
+                        </label>
+                        </div>
+                    </div>
+                    </div>
+
+                    {/* Article 10 & 11 */}
+                    <div className="mb-6">
+                        <ArticleTitle title="第十條至第十一條 (簡略)" />
+                        <p className="text-sm text-gray-600">
+                            (包含可歸責於乙方之解除契約規定，及不可歸責雙方之不可抗力條款。詳見完整契約文本。)
+                        </p>
+                    </div>
+
+                    {/* Article 12 */}
+                    <div className="mb-6 print-break-avoid">
+                    <ArticleTitle title="第十二條 (甲方逾時接回犬、貓之處理方式)" />
+                    <p className="mb-2">
+                        乙方完成犬、貓美容服務後，甲方應依雙方約定時間 <InputUnderline value={formData.lateFeeTime} onChange={(v) => updateField('lateFeeTime', v)} type="time" width="w-32" /> 前接回犬、貓。
+                    </p>
+                    <p className="mb-2">甲方逾時者，乙方之處理方式如下：</p>
+                    <div className="bg-gray-50 p-3 rounded border print:bg-transparent print:border-0 ml-4">
+                        <div className="space-y-2">
+                        <label className="flex items-center">
+                            <input type="radio" name="lateFee" checked={formData.lateFeeOption === '1'} onChange={() => updateField('lateFeeOption', '1')} className="mr-2" />
+                            (一) 不收取逾時費。
+                        </label>
+                        <label className="flex items-center">
+                            <input type="radio" name="lateFee" checked={formData.lateFeeOption === '2'} onChange={() => updateField('lateFeeOption', '2')} className="mr-2" />
+                            (二) 已同意收取逾時費，每小時新臺幣 <InputUnderline value={formData.lateFeeAmount} onChange={(v) => updateField('lateFeeAmount', v)} width="w-24" /> 元。(計算方式依契約本文規定)
+                        </label>
+                        </div>
+                    </div>
+                    </div>
+
+                    {/* Article 14 */}
+                    <div className="mb-6">
+                    <ArticleTitle title="第十四條 (費用明確性原則)" />
+                    <p>
+                        本契約之總費用(包括所需商品、材料費、服務費及指定服務人員費)共計新臺幣 
+                        <InputUnderline value={formData.totalAmount} onChange={(v) => updateField('totalAmount', v)} width="w-32" /> 元。
+                    </p>
+                    </div>
+
+                    {/* Article 15 */}
+                    <div className="mb-6 print-break-avoid">
+                    <ArticleTitle title="第十五條 (預收犬、貓美容服務費用之履約保障)" />
+                    <p className="text-sm mb-2 text-justify">
+                        乙方應就預收犬、貓美容服務費用百分之五十額度，提供履約保障。但契約期限一個月以內或按月收費或預收費用累計未消費金額在新臺幣一萬元以下者，得不提供之。
+                    </p>
+                    <div className="bg-gray-50 p-3 rounded border print:bg-transparent print:border-0 ml-4 text-sm text-gray-500 italic">
+                        (本店家預收費用未達履約保障門檻，不適用本條款相關規定)
+                    </div>
+                    </div>
+
+                    {/* Article 20 */}
+                    <div className="mb-6">
+                    <ArticleTitle title="第二十條 (管轄法院)" />
+                    <p>
+                        因本契約涉訟者，甲乙雙方同意以 <InputUnderline value={formData.courtCity} onChange={(v) => updateField('courtCity', v)} width="w-24" /> 地方法院為第一審管轄法院。
+                    </p>
+                    </div>
+
+                    {/* Signatures */}
+                    <div className="mt-12 border-t-4 border-gray-800 pt-8 print-break-avoid">
+                        <h2 className="text-xl font-bold mb-6 text-center">立契約書人</h2>
+                        
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                            {/* Party A Signature */}
+                            <div className="bg-blue-50/30 p-4 rounded-xl border border-blue-100 print:bg-transparent print:border-0">
+                                <h3 className="font-bold text-lg mb-4 text-gray-800">甲方 (消費者)</h3>
+                                <div className="space-y-2 mb-4 text-sm">
+                                    <p>姓名：{formData.partyAName || '(未填寫)'}</p>
+                                    <p>電話：{formData.partyAPhone || '(未填寫)'}</p>
+                                </div>
+                                
+                                {signatureA ? (
+                                    <div className="relative group">
+                                        <img src={signatureA} alt="甲方簽名" className="h-32 border-b border-gray-400 w-full object-contain" />
+                                        <button 
+                                            onClick={() => setSignatureA(null)} 
+                                            className="absolute top-0 right-0 bg-red-100 text-red-600 p-1 rounded hover:bg-red-200 no-print text-xs"
+                                        >
+                                            清除重簽
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <div className="no-print">
+                                        <SignaturePad label="請甲方在此簽名" onSave={setSignatureA} />
+                                    </div>
+                                )}
+                                {/* Print-only placeholder if not signed */}
+                                <div className="hidden print:block print:h-24 print:border-b print:border-gray-400 print:mt-8">
+                                    {!signatureA && <span className="text-gray-400 text-sm">甲方簽章處</span>}
+                                </div>
+                            </div>
+
+                            {/* Party B Signature */}
+                            <div className="bg-blue-50/30 p-4 rounded-xl border border-blue-100 print:bg-transparent print:border-0">
+                                <h3 className="font-bold text-lg mb-4 text-gray-800">乙方 (業者)</h3>
+                                <div className="space-y-2 mb-4 text-sm">
+                                    <p>公司/代表人：{formData.partyBName} / {formData.partyBRep}</p>
+                                    <p>電話：{formData.partyBPhone}</p>
+                                </div>
+
+                                {signatureB ? (
+                                    <div className="relative group">
+                                        <img src={signatureB} alt="乙方簽名" className="h-32 border-b border-gray-400 w-full object-contain" />
+                                        <button 
+                                            onClick={() => setSignatureB(null)} 
+                                            className="absolute top-0 right-0 bg-red-100 text-red-600 p-1 rounded hover:bg-red-200 no-print text-xs"
+                                        >
+                                            清除重簽
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <div className="no-print">
+                                        <SignaturePad label="請乙方在此簽名" onSave={setSignatureB} />
+                                    </div>
+                                )}
+                                {/* Print-only placeholder if not signed */}
+                                <div className="hidden print:block print:h-24 print:border-b print:border-gray-400 print:mt-8">
+                                    {!signatureB && <span className="text-gray-400 text-sm">乙方簽章處</span>}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="mt-8 text-center text-gray-600 font-medium">
+                            中華民國 
+                            <InputUnderline value={formData.signDateYear} onChange={(v) => updateField('signDateYear', v)} width="w-20" /> 年 
+                            <InputUnderline value={formData.signDateMonth} onChange={(v) => updateField('signDateMonth', v)} width="w-16" /> 月 
+                            <InputUnderline value={formData.signDateDay} onChange={(v) => updateField('signDateDay', v)} width="w-16" /> 日
+                        </div>
+                    </div>
+
+                </div>
+
+                    {/* Footer for web view */}
+                    <div className="text-center mt-8 text-gray-400 text-xs no-print">
+                        <p>此網頁僅供數位簽署與生成契約使用，請確保資料正確性。</p>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
